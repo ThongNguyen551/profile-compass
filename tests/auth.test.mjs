@@ -1,0 +1,12 @@
+import assert from 'node:assert/strict';
+import {authStatusPayload} from '../lib/auth-status.mjs';
+import {loadAuthStatus} from '../workspace/auth-client.js';
+const signIn='/signin-with-chatgpt?return_to=%2F%23account',signOut='/signout-with-chatgpt?return_to=%2F%23account';
+const user={userId:'PRIVATE-ID',email:'private@example.test',fullName:'Private Person'};
+const signed=authStatusPayload(user,signIn,signOut),anonymous=authStatusPayload(null,signIn,signOut);
+assert.equal(signed.signedIn,true);assert.equal(anonymous.signedIn,false);assert.equal(signed.automaticEvaluation.available,false);assert(!JSON.stringify(signed).includes('PRIVATE-ID'));assert(!JSON.stringify(signed).includes(user.email));assert(!JSON.stringify(signed).includes(user.fullName));
+let options,endpoint;const status=await loadAuthStatus(async(url,opts)=>{endpoint=url;options=opts;return {ok:true,json:async()=>signed}});assert.equal(endpoint,'/api/auth-status');assert.equal(options.credentials,'same-origin');assert.equal(options.cache,'no-store');assert.equal(status.signedIn,true);assert.equal(status.automaticEvaluation.available,false);
+const bad=await loadAuthStatus(async()=>({ok:true,json:async()=>({...signed,signInPath:'https://evil.test/login'})}));assert.equal(bad.phase,'error');assert.equal(bad.signedIn,false);
+const failed=await loadAuthStatus(async()=>{throw Error('network')});assert.equal(failed.phase,'error');
+const malformed=await loadAuthStatus(async()=>({ok:true,json:async()=>({signedIn:'yes'})}));assert.equal(malformed.phase,'error');
+console.log('PASS: identity status, no identity data returned, no inferred AI permissions, same-origin/no-store fetch, and safe sign-in URLs.');
